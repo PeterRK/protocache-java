@@ -10,7 +10,6 @@ import com.google.protobuf.Message;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -116,7 +115,7 @@ public class ProtoCache {
             throw new RuntimeException("too many fields");
         }
 
-        int size = 1 + section * 2;
+        long size = 1 + section * 2;
         int cnt = 0;
         int head = section;
         for (int i = 0; i < Math.min(12, parts.size()); i++) {
@@ -144,11 +143,8 @@ public class ProtoCache {
             } else {
                 size += 1 + one.length / 4;
             }
-            if (size >= (1 << 30)) {
-                throw new IllegalArgumentException("message size overflow");
-            }
         }
-        byte[] out = new byte[size * 4];
+        byte[] out = new byte[checkedByteLength(size)];
         Data.putInt(out, 0, head);
 
         int off = 4;
@@ -175,36 +171,36 @@ public class ProtoCache {
             off += 8;
         }
 
+        int tail = off + cnt * 4;
         for (byte[] one : parts) {
-            if (one == null) {
-                continue;
-            }
-            if (one.length / 4 < 4) {
-                System.arraycopy(one, 0, out, off, one.length);
-                off += one.length;
-            } else {
-                off += 4;
-            }
-        }
-        int tail = off;
-        off = 4 + section * 8;
-        for (byte[] one : parts) {
-            if (one == null) {
-                continue;
-            }
-            if (one.length / 4 < 4) {
-                off += one.length;
-            } else {
-                Data.putInt(out, off, (tail - off) | 3);
-                System.arraycopy(one, 0, out, tail, one.length);
-                tail += one.length;
-                off += 4;
+            if (one != null) {
+                int width = one.length <= 12 ? one.length : 4;
+                tail = writePart(one, out, off, width, tail);
+                off += width;
             }
         }
         if (tail != out.length) {
             throw new RuntimeException("size mismatch");
         }
         return out;
+    }
+
+    static int checkedByteLength(long words) {
+        if (words > Integer.MAX_VALUE / 4) {
+            throw new IllegalArgumentException("encoded size exceeds Java byte array limit");
+        }
+        return (int) words * 4;
+    }
+
+    // A part that does not fit inline occupies the next free bytes in the tail.
+    private static int writePart(byte[] part, byte[] out, int offset, int width, int tail) {
+        if (part.length <= width) {
+            System.arraycopy(part, 0, out, offset, part.length);
+            return tail;
+        }
+        Data.putInt(out, offset, (tail - offset) | 3);
+        System.arraycopy(part, 0, out, tail, part.length);
+        return tail + part.length;
     }
 
     private static boolean isEmptyAlias(Message message) {
@@ -280,26 +276,36 @@ public class ProtoCache {
     }
 
     private static byte[] serialize(ByteString value) {
-        return serialize(value.toByteArray());
+        int prefix = bytePrefixSize(value.size());
+        byte[] out = newByteUnit(value.size(), prefix);
+        value.copyTo(out, prefix);
+        return out;
     }
 
     private static byte[] serialize(byte[] value) {
-        if (value.length >= (1 << 28)) {
-            throw new IllegalArgumentException("too long string");
-        }
+        int prefix = bytePrefixSize(value.length);
+        byte[] out = newByteUnit(value.length, prefix);
+        System.arraycopy(value, 0, out, prefix, value.length);
+        return out;
+    }
 
-        byte[] tmp = new byte[5];
-        int mark = value.length << 2;
-        int w = 0;
-        while ((mark & ~0x7f) != 0) {
-            tmp[w++] = (byte) (0x80 | (mark & 0x7f));
+    private static int bytePrefixSize(int size) {
+        if (size >= (1 << 28)) {
+            throw new IllegalArgumentException("byte sequence too long");
+        }
+        // The byte length is shifted left by two and stored as a base-128 varint.
+        int bits = Integer.SIZE - Integer.numberOfLeadingZeros((size << 2) | 1);
+        return (bits + 6) / 7;
+    }
+
+    private static byte[] newByteUnit(int size, int prefix) {
+        byte[] out = new byte[(prefix + size + 3) & ~3];
+        int mark = size << 2;
+        for (int i = 0; i < prefix - 1; i++) {
+            out[i] = (byte) (mark | 0x80);
             mark >>>= 7;
         }
-        tmp[w++] = (byte) mark;
-
-        byte[] out = new byte[((w + value.length) + 3) & 0xfffffffc];
-        System.arraycopy(tmp, 0, out, 0, w);
-        System.arraycopy(value, 0, out, w, value.length);
+        out[prefix - 1] = (byte) mark;
         return out;
     }
 
@@ -336,16 +342,14 @@ public class ProtoCache {
                     Data.putInt(data, offset, (Integer) value);
                 });
             case BOOL:
-                int cnt = message.getRepeatedFieldCount(field);
-                byte[] tmp = new byte[cnt];
+                List<?> flags = (List<?>) message.getField(field);
+                int cnt = flags.size();
+                int prefix = bytePrefixSize(cnt);
+                byte[] out = newByteUnit(cnt, prefix);
                 for (int i = 0; i < cnt; i++) {
-                    if ((Boolean) message.getRepeatedField(field, i)) {
-                        tmp[i] = 1;
-                    } else {
-                        tmp[i] = 0;
-                    }
+                    out[prefix + i] = (Boolean) flags.get(i) ? (byte) 1 : 0;
                 }
-                return serialize(tmp);
+                return out;
             case ENUM:
                 return serializeScalarList(message, field, 1, (data, offset, value) -> {
                     Data.putInt(data, offset, ((Descriptors.EnumValueDescriptor) value).getNumber());
@@ -384,35 +388,21 @@ public class ProtoCache {
     }
 
     private static byte[] serializeObjectList(Message message, Descriptors.FieldDescriptor field, Function<Object, byte[]> serializer) {
-        int cnt = message.getRepeatedFieldCount(field);
+        List<?> elements = (List<?>) message.getField(field);
+        int cnt = elements.size();
         byte[][] parts = new byte[cnt][];
         for (int i = 0; i < cnt; i++) {
-            parts[i] = serializer.apply(message.getRepeatedField(field, i));
+            parts[i] = serializer.apply(elements.get(i));
         }
         BestArray ret = detectBestArray(parts);
-        ret.size += 1;
-        if (ret.size >= (1 << 30)) {
-            throw new IllegalArgumentException("array size overflow");
-        }
-        byte[] out = new byte[(int) ret.size * 4];
+        byte[] out = new byte[checkedByteLength(1 + ret.size)];
         Data.putInt(out, 0, (parts.length << 2) | ret.width);
         ret.width *= 4;
 
         int off = 4;
+        int tail = off + cnt * ret.width;
         for (byte[] one : parts) {
-            if (one.length <= ret.width) {
-                System.arraycopy(one, 0, out, off, one.length);
-            }
-            off += ret.width;
-        }
-        int tail = off;
-        off = 4;
-        for (byte[] one : parts) {
-            if (one.length > ret.width) {
-                Data.putInt(out, off, (tail - off) | 3);
-                System.arraycopy(one, 0, out, tail, one.length);
-                tail += one.length;
-            }
+            tail = writePart(one, out, off, ret.width, tail);
             off += ret.width;
         }
         if (tail != out.length) {
@@ -430,9 +420,13 @@ public class ProtoCache {
         int mark = (size << 2) | width;
         byte[] out = new byte[4 + size * width * 4];
         Data.putInt(out, 0, mark);
+        // Protobuf materializes every enum descriptor when asked for the entire list.
+        List<?> elements = field.getType() == Descriptors.FieldDescriptor.Type.ENUM
+                ? null : (List<?>) message.getField(field);
         int off = 4;
         for (int i = 0; i < size; i++) {
-            filler.fill(out, off, message.getRepeatedField(field, i));
+            Object value = elements != null ? elements.get(i) : message.getRepeatedField(field, i);
+            filler.fill(out, off, value);
             off += width * 4;
         }
         return out;
@@ -443,57 +437,39 @@ public class ProtoCache {
         Descriptors.FieldDescriptor keyField = subfields.get(0);
         Descriptors.FieldDescriptor valueField = subfields.get(1);
 
-        int total = message.getRepeatedFieldCount(field);
-        ArrayList<byte[]> keys = new ArrayList<>(total);
-        ArrayList<byte[]> values = new ArrayList<>(total);
-        for (int i = 0; i < total; i++) {
-            Message m = (Message) message.getRepeatedField(field, i);
-            keys.add(serializeField(keyField, m.getField(keyField)));
-            values.add(serializeField(valueField, m.getField(valueField)));
-        }
-
-        PerfectHash.IKeySource reader;
-        switch (keyField.getType()) {
+        boolean stringKeys = keyField.getType() == Descriptors.FieldDescriptor.Type.STRING;
+        switch (keyField.getJavaType()) {
             case STRING:
-                reader = new StrReader(keys);
-                break;
-            case FIXED64:
-            case UINT64:
-            case SFIXED64:
-            case SINT64:
-            case INT64:
-            case FIXED32:
-            case UINT32:
-            case SFIXED32:
-            case SINT32:
-            case INT32:
-            case BOOL:
-                reader = new SimpleReader(keys);
+            case INT:
+            case LONG:
+            case BOOLEAN:
                 break;
             default:
-                throw new IllegalArgumentException(String.format("unsupported map key type: %s", keyField.getType().toString()));
+                throw new IllegalArgumentException("unsupported map key type: " + keyField.getType());
         }
 
-        PerfectHash index = PerfectHash.build(reader);
-        byte[][] outKeys = new byte[total][];
-        byte[][] outValues = new byte[total][];
-        reader.reset();
+        int total = message.getRepeatedFieldCount(field);
+        byte[][] keys = new byte[total][];
+        byte[][] values = new byte[total][];
         for (int i = 0; i < total; i++) {
-            int pos = index.locate(reader.next());
-            outKeys[pos] = keys.get(i);
-            outValues[pos] = values.get(i);
+            Message entry = (Message) message.getRepeatedField(field, i);
+            Object key = entry.getField(keyField);
+            keys[i] = stringKeys ? ((String) key).getBytes(StandardCharsets.UTF_8) : serializeField(keyField, key);
+            values[i] = serializeField(valueField, entry.getField(valueField));
         }
 
+        int[] order = new int[total];
+        PerfectHash index = PerfectHash.build(new KeyReader(keys), order);
+        if (stringKeys) {
+            for (int i = 0; i < total; i++) {
+                keys[i] = serialize(keys[i]);
+            }
+        }
         int indexSize = (index.byteSize + 3) / 4;
-        BestArray k = detectBestArray(outKeys);
-        BestArray v = detectBestArray(outValues);
+        BestArray k = detectBestArray(keys);
+        BestArray v = detectBestArray(values);
 
-        long size = indexSize;
-        size += k.size + v.size;
-        if (size >= (1 << 30)) {
-            throw new IllegalArgumentException("map size overflow");
-        }
-        byte[] out = new byte[(int) size * 4];
+        byte[] out = new byte[checkedByteLength(indexSize + k.size + v.size)];
         System.arraycopy(index.data, index.offset, out, 0, index.byteSize);
         int mark = Data.getInt(out, 0);
         mark |= (k.width << 30) | (v.width << 28);
@@ -503,34 +479,11 @@ public class ProtoCache {
         v.width *= 4;
 
         int off = indexSize * 4;
-        for (int i = 0; i < total; i++) {
-            byte[] key = outKeys[i];
-            byte[] value = outValues[i];
-            if (key.length <= k.width) {
-                System.arraycopy(key, 0, out, off, key.length);
-            }
+        int tail = off + total * (k.width + v.width);
+        for (int i : order) {
+            tail = writePart(keys[i], out, off, k.width, tail);
             off += k.width;
-            if (value.length <= v.width) {
-                System.arraycopy(value, 0, out, off, value.length);
-            }
-            off += v.width;
-        }
-        int tail = off;
-        off = indexSize * 4;
-        for (int i = 0; i < total; i++) {
-            byte[] key = outKeys[i];
-            byte[] value = outValues[i];
-            if (key.length > k.width) {
-                Data.putInt(out, off, (tail - off) | 3);
-                System.arraycopy(key, 0, out, tail, key.length);
-                tail += key.length;
-            }
-            off += k.width;
-            if (value.length > v.width) {
-                Data.putInt(out, off, (tail - off) | 3);
-                System.arraycopy(value, 0, out, tail, value.length);
-                tail += value.length;
-            }
+            tail = writePart(values[i], out, off, v.width, tail);
             off += v.width;
         }
         if (tail != out.length) {
@@ -553,38 +506,27 @@ public class ProtoCache {
         }
     }
 
-    private static class SimpleReader implements PerfectHash.IKeySource {
-        protected final List<byte[]> data;
-        protected Iterator<byte[]> iterator;
+    private static final class KeyReader implements PerfectHash.IKeySource {
+        private final byte[][] keys;
+        private int position;
 
-        public SimpleReader(List<byte[]> data) {
-            this.data = data;
+        KeyReader(byte[][] keys) {
+            this.keys = keys;
         }
 
         @Override
         public void reset() {
-            iterator = data.iterator();
+            position = 0;
         }
 
         @Override
         public int total() {
-            return data.size();
+            return keys.length;
         }
 
         @Override
         public byte[] next() {
-            return iterator.next();
-        }
-    }
-
-    private static class StrReader extends SimpleReader {
-        public StrReader(List<byte[]> data) {
-            super(data);
-        }
-
-        @Override
-        public byte[] next() {
-            return Bytes.extractBytes(iterator.next(), 0);
+            return keys[position++];
         }
     }
 }

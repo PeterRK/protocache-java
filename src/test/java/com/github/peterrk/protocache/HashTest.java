@@ -63,6 +63,21 @@ public class HashTest {
     }
 
     @Test
+    public void integerKeysHashAsLittleEndianBytes() {
+        byte[] narrow = new byte[4];
+        byte[] wide = new byte[8];
+        for (long seed : new long[]{0, 0x89abcdefL}) {
+            for (long key : new long[]{0, -1, Long.MIN_VALUE, Long.MAX_VALUE, 0x12345678abcdef01L}) {
+                Data.putInt(narrow, 0, (int) key);
+                Data.putLong(wide, 0, key);
+                Assertions.assertEquals(Hash.hash128(narrow, seed),
+                        Hash.hashInteger(Integer.toUnsignedLong((int) key), 4, seed));
+                Assertions.assertEquals(Hash.hash128(wide, seed), Hash.hashInteger(key, 8, seed));
+            }
+        }
+    }
+
+    @Test
     public void valueEqualityUsesConsistentHashCode() {
         V128 value = new V128(0x0123456789abcdefL, 0xfedcba9876543210L);
         V128 equalValue = new V128(0x0123456789abcdefL, 0xfedcba9876543210L);

@@ -5,6 +5,7 @@
 package com.github.peterrk.protocache;
 
 import com.github.peterrk.protocache.pc.*;
+import com.google.protobuf.ByteString;
 import com.google.protobuf.DescriptorProtos;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
@@ -146,6 +147,20 @@ public class ProtoCacheTest {
         Assertions.assertTrue(compressed.length != 0 && compressed.length < raw.length);
         byte[] back = Utils.decompress(compressed);
         Assertions.assertArrayEquals(raw, back);
+    }
+
+    @Test
+    public void bytePayloadsSpanVarintBoundaries() {
+        for (int size : new int[]{31, 32, 4095, 4096, 524287, 524288}) {
+            byte[] data = new byte[size];
+            for (int i = 0; i < size; i++) {
+                data[i] = (byte) i;
+            }
+            com.github.peterrk.protocache.pb.Main message =
+                    com.github.peterrk.protocache.pb.Main.newBuilder()
+                            .setData(ByteString.copyFrom(data)).build();
+            Assertions.assertArrayEquals(data, new Main(ProtoCache.serialize(message)).getData());
+        }
     }
 
     @Test

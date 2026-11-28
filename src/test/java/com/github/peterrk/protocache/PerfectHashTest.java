@@ -23,6 +23,23 @@ public class PerfectHashTest {
             Assertions.assertFalse(mark.get(pos));
             mark.set(pos);
         }
+        Assertions.assertEquals(size, mark.length());
+    }
+
+    @Test
+    public void buildReportsInputOrderForEverySlot() {
+        for (int size : new int[]{0, 1, 24, 25, 255, 256, 65535, 65536}) {
+            byte[][] keys = new byte[size][4];
+            int[] order = new int[size];
+            java.util.Arrays.fill(order, -1);
+            for (int i = 0; i < size; i++) {
+                Data.putInt(keys[i], 0, ~i);
+            }
+            PerfectHash index = PerfectHash.build(new Reader(keys), order);
+            for (int i = 0; i < size; i++) {
+                Assertions.assertEquals(i, order[index.locate(keys[i])]);
+            }
+        }
     }
 
     @Test

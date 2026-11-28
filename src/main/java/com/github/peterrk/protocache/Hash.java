@@ -5,6 +5,8 @@
 package com.github.peterrk.protocache;
 
 class Hash {
+    private static final long MAGIC = 0xdeadbeefdeadbeefL;
+
     private static long rot(long x, int k) {
         return (x << k) | (x >>> (64 - k));
     }
@@ -15,8 +17,7 @@ class Hash {
 
     @SuppressWarnings("fallthrough")
     public static V128 hash128(byte[] data, long seed) {
-        long magic = 0xdeadbeefdeadbeefL;
-        State s = new State(seed, seed, magic, magic);
+        State s = new State(seed, seed, MAGIC, MAGIC);
 
         int len = data.length;
         int off = 0;
@@ -84,11 +85,15 @@ class Hash {
                 s.c += data[off] & 0xff;
                 break;
             case 0:
-                s.c += magic;
-                s.d += magic;
+                s.c += MAGIC;
+                s.d += MAGIC;
         }
-        s.end();
-        return new V128(s.a, s.b);
+        return finish(s.a, s.b, s.c, s.d);
+    }
+
+    // Integer map keys hash as their four or eight little-endian bytes.
+    static V128 hashInteger(long key, int bytes, long seed) {
+        return finish(seed, seed, MAGIC + key, MAGIC + ((long) bytes << 56));
     }
 
     static final class V128 {
@@ -170,41 +175,42 @@ class Hash {
             b += c;
             d ^= b;
         }
+    }
 
-        void end() {
-            d ^= c;
-            c = rot(c, 15);
-            d += c;
-            a ^= d;
-            d = rot(d, 52);
-            a += d;
-            b ^= a;
-            a = rot(a, 26);
-            b += a;
-            c ^= b;
-            b = rot(b, 51);
-            c += b;
-            d ^= c;
-            c = rot(c, 28);
-            d += c;
-            a ^= d;
-            d = rot(d, 9);
-            a += d;
-            b ^= a;
-            a = rot(a, 47);
-            b += a;
-            c ^= b;
-            b = rot(b, 54);
-            c += b;
-            d ^= c;
-            c = rot(c, 32);
-            d += c;
-            a ^= d;
-            d = rot(d, 25);
-            a += d;
-            b ^= a;
-            a = rot(a, 63);
-            b += a;
-        }
+    private static V128 finish(long a, long b, long c, long d) {
+        d ^= c;
+        c = rot(c, 15);
+        d += c;
+        a ^= d;
+        d = rot(d, 52);
+        a += d;
+        b ^= a;
+        a = rot(a, 26);
+        b += a;
+        c ^= b;
+        b = rot(b, 51);
+        c += b;
+        d ^= c;
+        c = rot(c, 28);
+        d += c;
+        a ^= d;
+        d = rot(d, 9);
+        a += d;
+        b ^= a;
+        a = rot(a, 47);
+        b += a;
+        c ^= b;
+        b = rot(b, 54);
+        c += b;
+        d ^= c;
+        c = rot(c, 32);
+        d += c;
+        a ^= d;
+        d = rot(d, 25);
+        a += d;
+        b ^= a;
+        a = rot(a, 63);
+        b += a;
+        return new V128(a, b);
     }
 }

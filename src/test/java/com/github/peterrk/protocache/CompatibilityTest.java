@@ -9,6 +9,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CompatibilityTest {
     @Test
+    void encodedWordCountsMustFitAJavaByteArray() {
+        long maxWords = Integer.MAX_VALUE / 4;
+        assertEquals(Integer.MAX_VALUE - 3, ProtoCache.checkedByteLength(maxWords));
+        assertThrows(IllegalArgumentException.class, () -> ProtoCache.checkedByteLength(maxWords + 1));
+        assertThrows(IllegalArgumentException.class, () -> ProtoCache.checkedByteLength(1L << 32));
+    }
+
+    @Test
     void genericEmptyMapSupportsEveryKeyAndValueView() throws Exception {
         for (Class<?> keyType : new Class<?>[]{StringDict.class, Int32Dict.class, Int64Dict.class}) {
             for (Class<?> valueType : keyType.getDeclaredClasses()) {

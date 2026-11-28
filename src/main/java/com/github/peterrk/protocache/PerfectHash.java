@@ -74,22 +74,14 @@ public class PerfectHash {
     }
 
     private static int countValidSlot(long v) {
-        v &= (v >>> 1);
-        v = (v & 0x1111111111111111L) + ((v >>> 2) & 0x1111111111111111L);
-        v = v + (v >>> 4);
-        v = v + (v >>> 8);
-        v = (v & 0xf0f0f0f0f0f0f0fL) + ((v >>> 16) & 0xf0f0f0f0f0f0f0fL);
-        v = v + (v >>> 32);
-        return 32 - ((int) v & 0xff);
+        // Each unused slot is encoded as a pair of set bits.
+        return 32 - Long.bitCount(v & (v >>> 1) & 0x5555555555555555L);
     }
 
-    private static int[] hash(int seed, int section, byte[] key) {
-        int[] out = new int[3];
-        Hash.V128 h = Hash.hash128(key, (long) seed & 0xffffffffL);
-        out[0] = Integer.remainderUnsigned((int) h.low, section);
-        out[1] = Integer.remainderUnsigned((int) (h.low >>> 32), section) + section;
-        out[2] = Integer.remainderUnsigned((int) h.high, section) + section * 2;
-        return out;
+    private static void hashSlots(Hash.V128 h, int section, int[] out, int offset) {
+        out[offset] = Integer.remainderUnsigned((int) h.low, section);
+        out[offset + 1] = Integer.remainderUnsigned((int) (h.low >>> 32), section) + section;
+        out[offset + 2] = Integer.remainderUnsigned((int) h.high, section) + section * 2;
     }
 
     private static int bit2(byte[] data, int offset, int pos) {
@@ -104,7 +96,7 @@ public class PerfectHash {
         data[offset + blk] ^= (byte) ((~val & 3) << sft);
     }
 
-    private static byte[] build(IKeySource src, int width) {
+    private static PerfectHash build(IKeySource src, int width, int[] order) {
         int size = src.total();
         int section = calcSectionSize(size);
         int bmsz = calcBitmapSize(section);
@@ -156,7 +148,15 @@ public class PerfectHash {
                     throw new RuntimeException("item lost");
                 }
             }
-            return data;
+            PerfectHash index = new PerfectHash(data, size, section);
+            if (order != null) {
+                for (int i = 0; i < size; i++) {
+                    int start = i * 3;
+                    int slot = index.locate(graph.edges[start], graph.edges[start + 1], graph.edges[start + 2]);
+                    order[slot] = i;
+                }
+            }
+            return index;
         }
 
         throw new RuntimeException("fail to build perfect-hash");
@@ -172,23 +172,29 @@ public class PerfectHash {
      * @throws IllegalArgumentException if the reported key count is outside supported limits
      */
     public static PerfectHash build(IKeySource src) {
+        return build(src, null);
+    }
+
+    // When requested, order maps each storage slot to its input position.
+    static PerfectHash build(IKeySource src, int[] order) {
         int size = src.total();
         if (size < 0 || size > 0xfffffff) {
             throw new IllegalArgumentException("illegal size");
         }
-        byte[] data = null;
         if (size > 0xffff) {
-            data = build(src, 4);
+            return build(src, 4, order);
         } else if (size > 0xff) {
-            data = build(src, 2);
+            return build(src, 2, order);
         } else if (size > 1) {
-            data = build(src, 1);
+            return build(src, 1, order);
         } else {
+            if (size == 1 && order != null) {
+                order[0] = 0;
+            }
             byte[] raw = new byte[4];
             Data.putInt(raw, 0, size);
             return new PerfectHash(raw, size, 0);
         }
-        return new PerfectHash(data, size, calcSectionSize(size));
     }
 
     /**
@@ -213,11 +219,40 @@ public class PerfectHash {
         if (size < 2) {
             return 0;
         }
-        int[] slots = hash(Data.getInt(data, offset + 4), section, key);
+        return locate(Hash.hash128(key, seed()));
+    }
 
+    int locate(long key, int bytes) {
+        if (size < 2) {
+            return 0;
+        }
+        return locate(Hash.hashInteger(key, bytes, seed()));
+    }
+
+    private long seed() {
+        return Integer.toUnsignedLong(Data.getInt(data, offset + 4));
+    }
+
+    private int locate(Hash.V128 hash) {
+        int[] slots = new int[3];
+        hashSlots(hash, section, slots, 0);
+        return locate(slots[0], slots[1], slots[2]);
+    }
+
+    private int locate(int x, int y, int z) {
         int bitmapOffset = offset + 8;
-        int m = bit2(data, bitmapOffset, slots[0]) + bit2(data, bitmapOffset, slots[1]) + bit2(data, bitmapOffset, slots[2]);
-        int slot = slots[m % 3];
+        int m = bit2(data, bitmapOffset, x) + bit2(data, bitmapOffset, y) + bit2(data, bitmapOffset, z);
+        int slot;
+        switch (m % 3) {
+            case 0:
+                slot = x;
+                break;
+            case 1:
+                slot = y;
+                break;
+            default:
+                slot = z;
+        }
 
         int a = slot >>> 5;
         int b = slot & 31;
@@ -255,26 +290,17 @@ public class PerfectHash {
         byte[] next();
     }
 
-    private static class Vertex {
-        public int slot;
-        public int prev;
-        public int next;
-    }
-
     private static final class Graph {
-        public final Vertex[][] edges;
-        public final int[] nodes;
+        final int[] edges;
+        final int[] degree;
+        // XOR of the remaining edge IDs incident on each slot.
+        final int[] edgeXor;
 
-        public Graph(int size) {
-            edges = new Vertex[size][];
-            for (int i = 0; i < size; i++) {
-                edges[i] = new Vertex[3];
-                for (int j = 0; j < 3; j++) {
-                    edges[i][j] = new Vertex();
-                }
-            }
-            int section = calcSectionSize(size);
-            nodes = new int[section * 3];
+        Graph(int size) {
+            edges = new int[size * 3];
+            int slots = calcSectionSize(size) * 3;
+            degree = new int[slots];
+            edgeXor = new int[slots];
         }
 
         private static boolean testAndSet(BitSet book, int pos) {
@@ -286,77 +312,58 @@ public class PerfectHash {
         }
 
         public void init(int seed, IKeySource src) {
-            Arrays.fill(nodes, -1);
-            int section = nodes.length / 3;
-            int total = src.total();
+            Arrays.fill(degree, 0);
+            Arrays.fill(edgeXor, 0);
             src.reset();
-            for (int i = 0; i < total; i++) {
-                int[] slots = hash(seed, section, src.next());
-                Vertex[] edge = edges[i];
-                for (int j = 0; j < 3; j++) {
-                    Vertex v = edge[j];
-                    v.slot = slots[j];
-                    v.prev = -1;
-                    v.next = nodes[v.slot];
-                    nodes[v.slot] = i;
-                    if (v.next != -1) {
-                        edges[v.next][j].prev = i;
-                    }
+            int size = edges.length / 3;
+            int section = degree.length / 3;
+            for (int i = 0; i < size; i++) {
+                int start = i * 3;
+                Hash.V128 hash = Hash.hash128(src.next(), Integer.toUnsignedLong(seed));
+                hashSlots(hash, section, edges, start);
+                for (int j = start; j < start + 3; j++) {
+                    int slot = edges[j];
+                    degree[slot]++;
+                    edgeXor[slot] ^= i;
                 }
             }
         }
 
         public boolean tear(int[] free, BitSet book) {
             book.clear();
-
             int tail = 0;
-            for (int i = edges.length - 1; i >= 0; i--) {
-                Vertex[] edge = edges[i];
-                for (int j = 0; j < 3; j++) {
-                    Vertex v = edge[j];
-                    if (v.prev == -1 && v.next == -1 && testAndSet(book, i)) {
-                        free[tail++] = i;
-                    }
+            for (int i = free.length - 1; i >= 0; i--) {
+                int start = i * 3;
+                if (degree[edges[start]] == 1 || degree[edges[start + 1]] == 1 || degree[edges[start + 2]] == 1) {
+                    book.set(i);
+                    free[tail++] = i;
                 }
             }
 
             for (int head = 0; head < tail; head++) {
-                int curr = free[head];
-                Vertex[] edge = edges[curr];
-                for (int j = 0; j < 3; j++) {
-                    Vertex v = edge[j];
-                    int i = -1;
-                    if (v.prev != -1) {
-                        i = v.prev;
-                        edges[i][j].next = v.next;
-                    }
-                    if (v.next != -1) {
-                        i = v.next;
-                        edges[i][j].prev = v.prev;
-                    }
-                    if (i == -1) {
-                        continue;
-                    }
-                    Vertex u = edges[i][j];
-                    if (u.prev == -1 && u.next == -1 && testAndSet(book, i)) {
-                        free[tail++] = i;
+                int edge = free[head];
+                int start = edge * 3;
+                for (int j = start; j < start + 3; j++) {
+                    int slot = edges[j];
+                    edgeXor[slot] ^= edge;
+                    // At degree one the XOR identifies the only remaining edge.
+                    if (--degree[slot] == 1 && testAndSet(book, edgeXor[slot])) {
+                        free[tail++] = edgeXor[slot];
                     }
                 }
             }
-
             return tail == free.length;
         }
 
-
         public void mapping(int[] free, BitSet book, byte[] data, int offset) {
             book.clear();
-            Arrays.fill(data, offset, offset + calcBitmapSize(nodes.length / 3), (byte) -1);
+            Arrays.fill(data, offset, offset + calcBitmapSize(degree.length / 3), (byte) -1);
 
             for (int i = free.length - 1; i >= 0; i--) {
-                Vertex[] edge = edges[free[i]];
-                int a = edge[0].slot;
-                int b = edge[1].slot;
-                int c = edge[2].slot;
+                int start = free[i] * 3;
+                int a = edges[start];
+                int b = edges[start + 1];
+                int c = edges[start + 2];
                 if (testAndSet(book, a)) {
                     book.set(b);
                     book.set(c);

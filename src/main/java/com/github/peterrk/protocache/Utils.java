@@ -92,24 +92,24 @@ public class Utils {
         boolean unpack(int mark) {
             if ((mark & 8) != 0) {
                 int cnt = (mark & 3) + 1;
-                if (off+cnt > out.length) {
+                if (cnt > out.length - off) {
                     return false;
                 }
-                byte v = 0;
-                if ((mark & 4) != 0) {
-                    v = (byte)0xff;
-                }
-                for (; cnt != 0; cnt--) {
-                    out[off++] = v;
+                if ((mark & 4) == 0) {
+                    off += cnt;
+                } else {
+                    for (; cnt > 0; cnt--) {
+                        out[off++] = (byte) 0xff;
+                    }
                 }
             } else {
                 int l = mark & 7;
-                if (k+l > src.length) {
+                if (l > src.length - k) {
                     return false;
                 }
-                for (; l != 0; l--) {
-                    out[off++] = src[k++];
-                }
+                System.arraycopy(src, k, out, off, l);
+                k += l;
+                off += l;
             }
             return true;
         }

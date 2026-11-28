@@ -4,7 +4,6 @@ package com.github.peterrk.protocache;
 public abstract class Int64Dict extends DictType {
     /** Creates an uninitialized map view; call {@code init} before access. */
     public Int64Dict() {}
-    private byte[] tmp = null;
 
     /**
      * Initializes a map view.
@@ -34,11 +33,7 @@ public abstract class Int64Dict extends DictType {
      * @return matching index, or {@code -1} when absent
      */
     public int find(long key) {
-        if (tmp == null) {
-            tmp = new byte[8];
-        }
-        Data.putLong(tmp, 0, key);
-        int idx = index.locate(tmp);
+        int idx = index.locate(key, 8);
         if (idx >= index.getSize() || key != this.getKey(idx)) {
             return -1;
         }
