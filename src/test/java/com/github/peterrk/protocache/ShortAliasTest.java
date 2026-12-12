@@ -191,18 +191,22 @@ class ShortAliasTest {
     }
 
     @Test
-    void scalarAliasDeclarationsAreRejected() throws Exception {
+    void invalidAliasDeclarationsAreRejected() throws Exception {
         for (String spelling : new String[]{"_", "_x_"}) {
-            Descriptor row = schema(spelling, TYPE_INT32).findFieldByName("row").getMessageType();
-            DescriptorProto scalar = row.toProto().toBuilder().setField(0,
-                    row.getFields().get(0).toProto().toBuilder()
-                            .setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL)).build();
-            Descriptor type = FileDescriptor.buildFrom(FileDescriptorProto.newBuilder()
-                    .setName("scalar-alias.proto").setSyntax("proto3").addMessageType(scalar).build(),
-                    new FileDescriptor[0]).getMessageTypes().get(0);
-            assertThrows(IllegalArgumentException.class,
-                    () -> ProtoCache.serialize(DynamicMessage.getDefaultInstance(type)));
+            FieldDescriptorProto.Builder field = FieldDescriptorProto.newBuilder()
+                    .setName(spelling).setType(TYPE_INT32);
+            assertInvalidAlias(field.setLabel(FieldDescriptorProto.Label.LABEL_OPTIONAL).setNumber(1));
+            assertInvalidAlias(field.setLabel(FieldDescriptorProto.Label.LABEL_REPEATED).setNumber(2));
         }
+    }
+
+    private static void assertInvalidAlias(FieldDescriptorProto.Builder field) throws Exception {
+        Descriptor type = FileDescriptor.buildFrom(FileDescriptorProto.newBuilder()
+                .setName("invalid-alias.proto").setSyntax("proto3")
+                .addMessageType(DescriptorProto.newBuilder().setName("Row").addField(field)).build(),
+                new FileDescriptor[0]).getMessageTypes().get(0);
+        assertThrows(IllegalArgumentException.class,
+                () -> ProtoCache.serialize(DynamicMessage.getDefaultInstance(type)));
     }
 
     private static IUnit newView(FieldDescriptorProto.Type type) {

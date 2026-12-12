@@ -14,12 +14,20 @@ Requires Java 11 or newer; validated on Java 11, 17, and 21.
   retaining width validation for nonempty maps.
 - Omit deprecated Protobuf fields without renumbering the remaining fields or
   changing schema density and maximum-field-number checks.
+- Reject active container aliases with a field number other than 1 during
+  serialization. Previously these could be written as ordinary messages and
+  misread by generated array or map accessors.
+- Check the encoded byte length before allocating a message, object array, or
+  map whose size in bytes exceeds the Java array length limit.
 
 ### Internal cleanup and tooling
 
 - Reuse container serialization for aliases and avoid duplicate field-offset work.
   A sole scalar field named `_` or `_x_` is explicitly rejected as an invalid
   container alias; valid aliases require a repeated field.
+- Reduce temporary allocations while serializing maps. In local JMH runs,
+  serializing a fixture with 1,024 string keys and 1,024 integer keys took
+  39–42% less time on Java 11, 17, and 21.
 - Keep benchmark sources and dependencies behind `-Pbenchmark`; ordinary builds
   run functional tests without FlatBuffers/Fory/JMH.
 - Consume benchmark results through JMH Blackhole or return values. Earlier

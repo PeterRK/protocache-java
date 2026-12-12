@@ -32,6 +32,16 @@ public class ProtoCache {
         if (originFields.isEmpty()) {
             throw new IllegalArgumentException(String.format("no fields in %s", descriptor.getFullName()));
         }
+        if (originFields.size() == 1) {
+            Descriptors.FieldDescriptor field = originFields.get(0);
+            if (hasAliasName(field) && !field.getOptions().getDeprecated()) {
+                if (!field.isRepeated() || field.getNumber() != 1) {
+                    throw new IllegalArgumentException("container alias must be repeated and numbered 1: "
+                            + field.getFullName());
+                }
+                return field.isMapField() ? serializeMap(message, field) : serializeList(message, field);
+            }
+        }
         int maxId = 1;
         for (Descriptors.FieldDescriptor field : originFields) {
             if (field == null || field.getNumber() <= 0) {
@@ -59,15 +69,6 @@ public class ProtoCache {
             }
             fields[j] = field;
         }
-        if (fields.length == 1 && fields[0] != null
-                && (fields[0].getName().equals("_") || fields[0].getName().equals("_x_"))) {
-            Descriptors.FieldDescriptor field = fields[0];
-            if (!field.isRepeated()) {
-                throw new IllegalArgumentException("container alias must be repeated: " + field.getFullName());
-            }
-            return field.isMapField() ? serializeMap(message, field) : serializeList(message, field);
-        }
-
         ArrayList<byte[]> parts = new ArrayList<>(fields.length);
         for (Descriptors.FieldDescriptor field : fields) {
             if (field == null) {
@@ -203,6 +204,10 @@ public class ProtoCache {
         return tail + part.length;
     }
 
+    private static boolean hasAliasName(Descriptors.FieldDescriptor field) {
+        return field.getName().equals("_") || field.getName().equals("_x_");
+    }
+
     private static boolean isEmptyAlias(Message message) {
         List<Descriptors.FieldDescriptor> fields = message.getDescriptorForType().getFields();
         if (fields.size() != 1) {
@@ -211,7 +216,7 @@ public class ProtoCache {
         Descriptors.FieldDescriptor field = fields.get(0);
         // Preserve omission of empty aliases without discarding short boolean arrays.
         return field.isRepeated()
-                && (field.getName().equals("_") || field.getName().equals("_x_"))
+                && hasAliasName(field)
                 && message.getRepeatedFieldCount(field) == 0;
     }
 

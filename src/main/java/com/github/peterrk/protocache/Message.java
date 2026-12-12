@@ -19,7 +19,7 @@ public class Message implements IUnit {
     private byte[] data;
     private int offset = -1;
 
-    /** Creates an uninitialized view whose fields have their default values. */
+    /** Creates a view. Call {@link #init(byte[], int)} before reading its fields. */
     public Message() {}
 
     /**

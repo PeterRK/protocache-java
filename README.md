@@ -64,12 +64,13 @@ mvn --batch-mode --no-transfer-progress -Prelease clean verify
 Exercise the full deploy lifecycle locally, including signing, without uploading:
 
 ```sh
-bash scripts/publish.sh --dry-run
+mvn --batch-mode --no-transfer-progress -Prelease -Dcentral.skipPublishing=true clean deploy
 ```
 
-This uses placeholder Central credentials because the publishing plugin requires
-a server entry even when uploading is disabled. No Central token is needed for
-the dry run; the local GPG signing key must be unlocked.
+For this dry run, the publishing plugin still looks up the `central` server.
+Use the settings example above with `unused` as both username and password.
+To keep those placeholders in a separate file, pass `--settings /path/to/settings.xml`
+to Maven. The local GPG signing key must be unlocked.
 
 After checking the version, Git commit, Git tag, generated JARs, and signatures,
 upload a deployment for Central validation:
@@ -174,11 +175,11 @@ replaces the data it exposes.
 Decompression requires a valid compressed stream and enough memory for its
 declared output size. Malformed inputs have no uniform exception guarantee.
 
-The release compatibility suite builds the C++ library and Java generator from
-an explicitly supplied checkout, then verifies reads and compression in both
-languages. For 1.0.0 it passed against C++ commit
-`5ed4a80995473c78838a4accba3bc9c99a2d1529`, including empty 64-bit aliases.
-See [cross-language verification](scripts/release-review/cross-language/README.md).
+For a compatibility check, manually copy the C++ output files (`.pc` and any
+compressed samples) and read them in Java with accessors for the same schema.
+For 1.0.0, local checks against C++ commit `5ed4a80995473c78838a4accba3bc9c99a2d1529`
+verified that Java and C++ could each read data written by either implementation,
+including empty 64-bit aliases. Compression round trips also passed.
 
 ## Code Gen
 
