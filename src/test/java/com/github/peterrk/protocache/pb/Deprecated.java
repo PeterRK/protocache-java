@@ -476,6 +476,7 @@ private static final long serialVersionUID = 0L;
 
   }
 
+  private int bitField0_;
   public static final int JUNK_FIELD_NUMBER = 1;
   private int junk_ = 0;
   /**
@@ -487,6 +488,32 @@ private static final long serialVersionUID = 0L;
   @java.lang.Override
   @java.lang.Deprecated public int getJunk() {
     return junk_;
+  }
+
+  public static final int CHILD_FIELD_NUMBER = 8;
+  private com.github.peterrk.protocache.pb.Deprecated.Valid child_;
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   * @return Whether the child field is set.
+   */
+  @java.lang.Override
+  public boolean hasChild() {
+    return ((bitField0_ & 0x00000001) != 0);
+  }
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   * @return The child.
+   */
+  @java.lang.Override
+  public com.github.peterrk.protocache.pb.Deprecated.Valid getChild() {
+    return child_ == null ? com.github.peterrk.protocache.pb.Deprecated.Valid.getDefaultInstance() : child_;
+  }
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   */
+  @java.lang.Override
+  public com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder getChildOrBuilder() {
+    return child_ == null ? com.github.peterrk.protocache.pb.Deprecated.Valid.getDefaultInstance() : child_;
   }
 
   private byte memoizedIsInitialized = -1;
@@ -506,6 +533,9 @@ private static final long serialVersionUID = 0L;
     if (junk_ != 0) {
       output.writeInt32(1, junk_);
     }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      output.writeMessage(8, getChild());
+    }
     getUnknownFields().writeTo(output);
   }
 
@@ -518,6 +548,10 @@ private static final long serialVersionUID = 0L;
     if (junk_ != 0) {
       size += com.google.protobuf.CodedOutputStream
         .computeInt32Size(1, junk_);
+    }
+    if (((bitField0_ & 0x00000001) != 0)) {
+      size += com.google.protobuf.CodedOutputStream
+        .computeMessageSize(8, getChild());
     }
     size += getUnknownFields().getSerializedSize();
     memoizedSize = size;
@@ -536,6 +570,11 @@ private static final long serialVersionUID = 0L;
 
     if (getJunk()
         != other.getJunk()) return false;
+    if (hasChild() != other.hasChild()) return false;
+    if (hasChild()) {
+      if (!getChild()
+          .equals(other.getChild())) return false;
+    }
     if (!getUnknownFields().equals(other.getUnknownFields())) return false;
     return true;
   }
@@ -549,6 +588,10 @@ private static final long serialVersionUID = 0L;
     hash = (19 * hash) + getDescriptor().hashCode();
     hash = (37 * hash) + JUNK_FIELD_NUMBER;
     hash = (53 * hash) + getJunk();
+    if (hasChild()) {
+      hash = (37 * hash) + CHILD_FIELD_NUMBER;
+      hash = (53 * hash) + getChild().hashCode();
+    }
     hash = (29 * hash) + getUnknownFields().hashCode();
     memoizedHashCode = hash;
     return hash;
@@ -668,19 +711,30 @@ private static final long serialVersionUID = 0L;
 
     // Construct using com.github.peterrk.protocache.pb.Deprecated.newBuilder()
     private Builder() {
-
+      maybeForceBuilderInitialization();
     }
 
     private Builder(
         com.google.protobuf.GeneratedMessage.BuilderParent parent) {
       super(parent);
-
+      maybeForceBuilderInitialization();
+    }
+    private void maybeForceBuilderInitialization() {
+      if (com.google.protobuf.GeneratedMessage
+              .alwaysUseFieldBuilders) {
+        internalGetChildFieldBuilder();
+      }
     }
     @java.lang.Override
     public Builder clear() {
       super.clear();
       bitField0_ = 0;
       junk_ = 0;
+      child_ = null;
+      if (childBuilder_ != null) {
+        childBuilder_.dispose();
+        childBuilder_ = null;
+      }
       return this;
     }
 
@@ -717,6 +771,14 @@ private static final long serialVersionUID = 0L;
       if (((from_bitField0_ & 0x00000001) != 0)) {
         result.junk_ = junk_;
       }
+      int to_bitField0_ = 0;
+      if (((from_bitField0_ & 0x00000002) != 0)) {
+        result.child_ = childBuilder_ == null
+            ? child_
+            : childBuilder_.build();
+        to_bitField0_ |= 0x00000001;
+      }
+      result.bitField0_ |= to_bitField0_;
     }
 
     @java.lang.Override
@@ -733,6 +795,9 @@ private static final long serialVersionUID = 0L;
       if (other == com.github.peterrk.protocache.pb.Deprecated.getDefaultInstance()) return this;
       if (other.getJunk() != 0) {
         setJunk(other.getJunk());
+      }
+      if (other.hasChild()) {
+        mergeChild(other.getChild());
       }
       this.mergeUnknownFields(other.getUnknownFields());
       onChanged();
@@ -765,6 +830,13 @@ private static final long serialVersionUID = 0L;
               bitField0_ |= 0x00000001;
               break;
             } // case 8
+            case 66: {
+              input.readMessage(
+                  internalGetChildFieldBuilder().getBuilder(),
+                  extensionRegistry);
+              bitField0_ |= 0x00000002;
+              break;
+            } // case 66
             default: {
               if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                 done = true; // was an endgroup tag
@@ -818,6 +890,127 @@ private static final long serialVersionUID = 0L;
       junk_ = 0;
       onChanged();
       return this;
+    }
+
+    private com.github.peterrk.protocache.pb.Deprecated.Valid child_;
+    private com.google.protobuf.SingleFieldBuilder<
+        com.github.peterrk.protocache.pb.Deprecated.Valid, com.github.peterrk.protocache.pb.Deprecated.Valid.Builder, com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder> childBuilder_;
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     * @return Whether the child field is set.
+     */
+    public boolean hasChild() {
+      return ((bitField0_ & 0x00000002) != 0);
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     * @return The child.
+     */
+    public com.github.peterrk.protocache.pb.Deprecated.Valid getChild() {
+      if (childBuilder_ == null) {
+        return child_ == null ? com.github.peterrk.protocache.pb.Deprecated.Valid.getDefaultInstance() : child_;
+      } else {
+        return childBuilder_.getMessage();
+      }
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public Builder setChild(com.github.peterrk.protocache.pb.Deprecated.Valid value) {
+      if (childBuilder_ == null) {
+        if (value == null) {
+          throw new NullPointerException();
+        }
+        child_ = value;
+      } else {
+        childBuilder_.setMessage(value);
+      }
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public Builder setChild(
+        com.github.peterrk.protocache.pb.Deprecated.Valid.Builder builderForValue) {
+      if (childBuilder_ == null) {
+        child_ = builderForValue.build();
+      } else {
+        childBuilder_.setMessage(builderForValue.build());
+      }
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public Builder mergeChild(com.github.peterrk.protocache.pb.Deprecated.Valid value) {
+      if (childBuilder_ == null) {
+        if (((bitField0_ & 0x00000002) != 0) &&
+          child_ != null &&
+          child_ != com.github.peterrk.protocache.pb.Deprecated.Valid.getDefaultInstance()) {
+          getChildBuilder().mergeFrom(value);
+        } else {
+          child_ = value;
+        }
+      } else {
+        childBuilder_.mergeFrom(value);
+      }
+      if (child_ != null) {
+        bitField0_ |= 0x00000002;
+        onChanged();
+      }
+      return this;
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public Builder clearChild() {
+      bitField0_ = (bitField0_ & ~0x00000002);
+      child_ = null;
+      if (childBuilder_ != null) {
+        childBuilder_.dispose();
+        childBuilder_ = null;
+      }
+      onChanged();
+      return this;
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public com.github.peterrk.protocache.pb.Deprecated.Valid.Builder getChildBuilder() {
+      bitField0_ |= 0x00000002;
+      onChanged();
+      return internalGetChildFieldBuilder().getBuilder();
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    public com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder getChildOrBuilder() {
+      if (childBuilder_ != null) {
+        return childBuilder_.getMessageOrBuilder();
+      } else {
+        return child_ == null ?
+            com.github.peterrk.protocache.pb.Deprecated.Valid.getDefaultInstance() : child_;
+      }
+    }
+    /**
+     * <code>.test.Deprecated.Valid child = 8;</code>
+     */
+    private com.google.protobuf.SingleFieldBuilder<
+        com.github.peterrk.protocache.pb.Deprecated.Valid, com.github.peterrk.protocache.pb.Deprecated.Valid.Builder, com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder>
+        internalGetChildFieldBuilder() {
+      if (childBuilder_ == null) {
+        childBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+            com.github.peterrk.protocache.pb.Deprecated.Valid, com.github.peterrk.protocache.pb.Deprecated.Valid.Builder, com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder>(
+                getChild(),
+                getParentForChildren(),
+                isClean());
+        child_ = null;
+      }
+      return childBuilder_;
     }
 
     // @@protoc_insertion_point(builder_scope:test.Deprecated)

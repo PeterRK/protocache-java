@@ -126,11 +126,12 @@ public final class Test {
       "\002 \001(\0132\013.test.Small:\0028\001\"7\n\007CyclicA\022\r\n\005val" +
       "ue\030\001 \001(\005\022\035\n\006cyclic\030\002 \001(\0132\r.test.CyclicB\"" +
       "7\n\007CyclicB\022\r\n\005value\030\001 \001(\005\022\035\n\006cyclic\030\002 \001(" +
-      "\0132\r.test.CyclicA\"4\n\nDeprecated\022\020\n\004junk\030\001" +
-      " \001(\005B\002\030\001\032\024\n\005Valid\022\013\n\003val\030\001 \001(\005**\n\004Mode\022\n" +
-      "\n\006MODE_A\020\000\022\n\n\006MODE_B\020\001\022\n\n\006MODE_C\020\002B\'\n co" +
-      "m.github.peterrk.protocache.pbP\001\370\001\001b\006pro" +
-      "to3"
+      "\0132\r.test.CyclicA\"[\n\nDeprecated\022\020\n\004junk\030\001" +
+      " \001(\005B\002\030\001\022%\n\005child\030\010 \001(\0132\026.test.Deprecate" +
+      "d.Valid\032\024\n\005Valid\022\013\n\003val\030\001 \001(\005**\n\004Mode\022\n\n" +
+      "\006MODE_A\020\000\022\n\n\006MODE_B\020\001\022\n\n\006MODE_C\020\002B\'\n com" +
+      ".github.peterrk.protocache.pbP\001\370\001\001b\006prot" +
+      "o3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -207,7 +208,7 @@ public final class Test {
     internal_static_test_Deprecated_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_test_Deprecated_descriptor,
-        new java.lang.String[] { "Junk", });
+        new java.lang.String[] { "Junk", "Child", });
     internal_static_test_Deprecated_Valid_descriptor =
       internal_static_test_Deprecated_descriptor.getNestedTypes().get(0);
     internal_static_test_Deprecated_Valid_fieldAccessorTable = new

@@ -4,6 +4,8 @@ import com.google.protobuf.DescriptorProtos.*;
 import com.google.protobuf.Descriptors.*;
 import com.google.protobuf.DynamicMessage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -97,14 +99,79 @@ class CompatibilityTest {
     }
 
     @Test
-    void allDeprecatedFieldsProduceAnEmptyMessageIncludingAliasNames() throws Exception {
+    void schemasWithOnlyDeprecatedFieldsAreRejectedIncludingAliases() throws Exception {
         for (String name : new String[]{"retired", "_", "_x_"}) {
             Descriptor descriptor = descriptor(DescriptorProto.newBuilder().setName("Row")
                     .addField(field(name, 1, true, true)));
             DynamicMessage input = DynamicMessage.newBuilder(descriptor)
                     .addRepeatedField(descriptor.getFields().get(0), 123).build();
-            assertArrayEquals(new byte[4], ProtoCache.serialize(input));
+            assertThrows(IllegalArgumentException.class, () -> ProtoCache.serialize(input));
         }
+    }
+
+    @Test
+    void deprecatedMessageCannotBeSerializedEvenWithActiveFields() throws Exception {
+        Descriptor type = descriptor(DescriptorProto.newBuilder().setName("Retired")
+                .setOptions(MessageOptions.newBuilder().setDeprecated(true))
+                .addField(field("value", 1, false, false)));
+        assertThrows(IllegalArgumentException.class,
+                () -> ProtoCache.serialize(DynamicMessage.getDefaultInstance(type)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_", "_x_"})
+    void aliasNameIsReservedInOrdinaryMessages(String name) throws Exception {
+        for (boolean retired : new boolean[]{false, true}) {
+            Descriptor type = descriptor(DescriptorProto.newBuilder().setName("Row")
+                    .addField(field(name, 1, retired, true)).addField(field("value", 2, false, false)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> ProtoCache.serialize(DynamicMessage.getDefaultInstance(type)));
+        }
+    }
+
+    @Test
+    void booleanMapKeysAreRejectedEvenForEmptyMapsAndAliases() throws Exception {
+        DescriptorProto entry = DescriptorProto.newBuilder().setName("Entry")
+                .setOptions(MessageOptions.newBuilder().setMapEntry(true))
+                .addField(field("key", 1, false, false).toBuilder().setType(FieldDescriptorProto.Type.TYPE_BOOL))
+                .addField(field("value", 2, false, false)).build();
+        for (String name : new String[]{"values", "_", "_x_"}) {
+            Descriptor type = descriptor(DescriptorProto.newBuilder().setName("Row").addNestedType(entry)
+                    .addField(field(name, 1, false, true).toBuilder()
+                            .setType(FieldDescriptorProto.Type.TYPE_MESSAGE).setTypeName(".Row.Entry")));
+            FieldDescriptor map = type.getFields().get(0);
+            DynamicMessage pair = DynamicMessage.newBuilder(map.getMessageType())
+                    .setField(map.getMessageType().findFieldByName("key"), true).build();
+            assertThrows(IllegalArgumentException.class,
+                    () -> ProtoCache.serialize(DynamicMessage.getDefaultInstance(type)));
+            DynamicMessage populated = DynamicMessage.newBuilder(type).addRepeatedField(map, pair).build();
+            assertThrows(IllegalArgumentException.class, () -> ProtoCache.serialize(populated));
+        }
+    }
+
+    @Test
+    void sparseHistoricalDataIsReadableWithAPartialSchema() throws Exception {
+        // Only field 8 has a slot, with an inline int32 value of 42.
+        Message view = new Message(new byte[]{0, 0, 0x40, 0, 42, 0, 0, 0}, 0);
+        assertFalse(view.hasField(0));
+        assertEquals(42, view.fetchInt32(7));
+
+        Descriptor sparse = descriptor(DescriptorProto.newBuilder().setName("Row")
+                .addField(field("value", 8, false, false)));
+        DynamicMessage input = DynamicMessage.newBuilder(sparse)
+                .setField(sparse.findFieldByNumber(8), 42).build();
+        assertThrows(IllegalArgumentException.class, () -> ProtoCache.serialize(input));
+    }
+
+    @Test
+    void retiredFieldCountsTowardDensityAtTheBoundary() {
+        com.github.peterrk.protocache.pb.Deprecated.Builder input =
+                com.github.peterrk.protocache.pb.Deprecated.newBuilder();
+        assertArrayEquals(new byte[4], ProtoCache.serialize(input.build()));
+        input.getChildBuilder().setVal(42);
+        com.github.peterrk.protocache.pc.Deprecated view =
+                new com.github.peterrk.protocache.pc.Deprecated(ProtoCache.serialize(input.build()));
+        assertEquals(42, view.getChild().getVal());
     }
 
     @Test

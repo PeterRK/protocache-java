@@ -29,18 +29,8 @@ public class ProtoCache {
     public static byte[] serialize(Message message) {
         Descriptors.Descriptor descriptor = message.getDescriptorForType();
         List<Descriptors.FieldDescriptor> originFields = descriptor.getFields();
-        if (originFields.isEmpty()) {
-            throw new IllegalArgumentException(String.format("no fields in %s", descriptor.getFullName()));
-        }
-        if (originFields.size() == 1) {
-            Descriptors.FieldDescriptor field = originFields.get(0);
-            if (hasAliasName(field) && !field.getOptions().getDeprecated()) {
-                if (!field.isRepeated() || field.getNumber() != 1) {
-                    throw new IllegalArgumentException("container alias must be repeated and numbered 1: "
-                            + field.getFullName());
-                }
-                return field.isMapField() ? serializeMap(message, field) : serializeList(message, field);
-            }
+        if (descriptor.getOptions().getDeprecated()) {
+            throw new IllegalArgumentException("deprecated message: " + descriptor.getFullName());
         }
         int maxId = 1;
         for (Descriptors.FieldDescriptor field : originFields) {
@@ -58,16 +48,33 @@ public class ProtoCache {
             throw new IllegalArgumentException(String.format("message %s is too sparse", descriptor.getFullName()));
         }
         Descriptors.FieldDescriptor[] fields = new Descriptors.FieldDescriptor[maxId];
+        boolean hasActiveField = false;
         for (Descriptors.FieldDescriptor field : originFields) {
-            // Keep declared field numbers and schema limits, but omit retired values.
+            if (originFields.size() > 1 && hasAliasName(field)) {
+                throw new IllegalArgumentException("reserved alias field: " + field.getFullName());
+            }
             if (field.getOptions().getDeprecated()) {
                 continue;
+            }
+            hasActiveField = true;
+            if (field.isMapField()) {
+                validateMapKey(field);
+            }
+            if (originFields.size() == 1 && hasAliasName(field)) {
+                if (!field.isRepeated() || field.getNumber() != 1) {
+                    throw new IllegalArgumentException("container alias must be repeated and numbered 1: "
+                            + field.getFullName());
+                }
+                return field.isMapField() ? serializeMap(message, field) : serializeList(message, field);
             }
             int j = field.getNumber() - 1;
             if (fields[j] != null) {
                 throw new IllegalArgumentException(String.format("duplicate field id %d in %s", field.getNumber(), descriptor.getFullName()));
             }
             fields[j] = field;
+        }
+        if (!hasActiveField) {
+            throw new IllegalArgumentException("no active fields in " + descriptor.getFullName());
         }
         ArrayList<byte[]> parts = new ArrayList<>(fields.length);
         for (Descriptors.FieldDescriptor field : fields) {
@@ -437,22 +444,25 @@ public class ProtoCache {
         return out;
     }
 
+    private static void validateMapKey(Descriptors.FieldDescriptor field) {
+        Descriptors.FieldDescriptor key = field.getMessageType().getFields().get(0);
+        switch (key.getJavaType()) {
+            case STRING:
+            case INT:
+            case LONG:
+                return;
+            default:
+                throw new IllegalArgumentException("unsupported map key type " + key.getType()
+                        + " in " + field.getFullName());
+        }
+    }
+
     private static byte[] serializeMap(Message message, Descriptors.FieldDescriptor field) {
         List<Descriptors.FieldDescriptor> subfields = field.getMessageType().getFields();
         Descriptors.FieldDescriptor keyField = subfields.get(0);
         Descriptors.FieldDescriptor valueField = subfields.get(1);
 
         boolean stringKeys = keyField.getType() == Descriptors.FieldDescriptor.Type.STRING;
-        switch (keyField.getJavaType()) {
-            case STRING:
-            case INT:
-            case LONG:
-            case BOOLEAN:
-                break;
-            default:
-                throw new IllegalArgumentException("unsupported map key type: " + keyField.getType());
-        }
-
         int total = message.getRepeatedFieldCount(field);
         byte[][] keys = new byte[total][];
         byte[][] values = new byte[total][];

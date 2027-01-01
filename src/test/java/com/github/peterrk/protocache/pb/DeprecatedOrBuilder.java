@@ -16,4 +16,19 @@ public interface DeprecatedOrBuilder extends
    * @return The junk.
    */
   @java.lang.Deprecated int getJunk();
+
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   * @return Whether the child field is set.
+   */
+  boolean hasChild();
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   * @return The child.
+   */
+  com.github.peterrk.protocache.pb.Deprecated.Valid getChild();
+  /**
+   * <code>.test.Deprecated.Valid child = 8;</code>
+   */
+  com.github.peterrk.protocache.pb.Deprecated.ValidOrBuilder getChildOrBuilder();
 }

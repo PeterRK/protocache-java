@@ -7,6 +7,9 @@ Requires Java 11 or newer; validated on Java 11, 17, and 21.
 
 ### Fixes
 
+- Align writer checks with the C++ Protobuf writer. Reject deprecated messages,
+  schemas with no active fields, reserved `_` or `_x_` fields in ordinary messages,
+  and boolean map keys even when the map is empty.
 - Preserve nonempty boolean container aliases whose encoding fits in four bytes.
 - Encode empty boolean and 64-bit numeric array aliases with their correct headers,
   including top-level aliases and elements of repeated containers.
