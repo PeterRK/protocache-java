@@ -108,7 +108,10 @@ public class ProtoCache {
                 parts.add(unit);
             }
         }
+        return packMessage(parts);
+    }
 
+    private static byte[] packMessage(ArrayList<byte[]> parts) {
         while (!parts.isEmpty() && parts.get(parts.size() - 1) == null) {
             parts.remove(parts.size() - 1);
         }
